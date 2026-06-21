@@ -1,0 +1,522 @@
+{% extends "base.html" %}
+{% block title %}Live Dashboard{% endblock %}
+
+{% block content %}
+<div class="page container-lg">
+
+  <!-- Header -->
+  <div class="flex items-center justify-between mb-6" style="flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h2>📊 Live Meeting Dashboard</h2>
+      <p class="text-sm text-muted mt-1" id="session-info">Waiting for recording…</p>
+    </div>
+    <div class="flex gap-2 items-center flex-wrap">
+      <div class="flex items-center gap-2">
+        <span class="status-dot idle" id="dash-status-dot"></span>
+        <span class="text-sm" id="dash-status-text">Not Recording</span>
+      </div>
+      <button class="btn btn-danger btn-sm" id="stop-session-btn" onclick="stopSession()" style="display:none;">⏹️ Stop</button>
+      <a href="/api/export/notes" class="btn btn-ghost btn-sm" id="export-notes-btn">📥 Export Notes</a>
+      <a href="/api/export/transcript" class="btn btn-ghost btn-sm" id="export-transcript-btn">📄 Export Transcript</a>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-grid mb-6" id="stats-grid">
+    <div class="stat-card">
+      <div class="stat-value" id="stat-elapsed">00:00</div>
+      <div class="stat-label">Duration</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="stat-segments">0</div>
+      <div class="stat-label">Segments</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="stat-polls">0</div>
+      <div class="stat-label">Polls</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="stat-notes">0</div>
+      <div class="stat-label">Notes</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="stat-words">0</div>
+      <div class="stat-label">Words</div>
+    </div>
+  </div>
+
+  <!-- Dashboard grid -->
+  <div class="dashboard-grid">
+    <div class="dashboard-main">
+
+      <!-- Live transcript -->
+      <div class="card" id="transcript-card">
+        <div class="card-header">
+          <h4>💬 Live Transcript</h4>
+          <div class="flex gap-2">
+            <span class="badge badge-purple" id="lang-badge">auto-detect</span>
+            <button class="btn btn-ghost btn-sm" onclick="clearTranscript()">Clear</button>
+          </div>
+        </div>
+        <div class="transcript-feed" id="transcript-feed" style="height:350px;">
+          <div class="empty-state" id="transcript-empty">
+            <div class="empty-state-icon">🎙️</div>
+            <p>Transcript will stream here during recording</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI Meeting Notes -->
+      <div class="card" id="notes-card">
+        <div class="card-header">
+          <h4>📝 AI Meeting Notes</h4>
+          <span class="badge badge-blue" id="notes-count-badge">0 notes</span>
+        </div>
+        <div class="card-body">
+          <div id="notes-list" style="display:flex;flex-direction:column;gap:0.75rem;max-height:300px;overflow-y:auto;">
+            <div class="empty-state" id="notes-empty">
+              <div class="empty-state-icon">📔</div>
+              <p>Notes will appear as the meeting progresses</p>
+            </div>
+          </div>
+
+          <!-- Summary section -->
+          <div id="summary-section" style="display:none;margin-top:1.5rem;">
+            <div class="section-label">Meeting Summary</div>
+            <div id="summary-content" class="text-sm text-secondary"></div>
+
+            <div class="section-label mt-4">Key Points</div>
+            <ul id="key-points-list" style="list-style:none;display:flex;flex-direction:column;gap:0.5rem;"></ul>
+
+            <div class="section-label mt-4">Action Items</div>
+            <ul id="action-items-list" style="list-style:none;display:flex;flex-direction:column;gap:0.5rem;"></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dashboard-sidebar">
+
+      <!-- Polls feed -->
+      <div class="card" id="polls-card">
+        <div class="card-header">
+          <h4>🗳️ Generated Polls</h4>
+          <span class="badge badge-purple" id="polls-count-badge">0 polls</span>
+        </div>
+        <div class="card-body" style="padding:0;">
+          <div id="polls-list" style="display:flex;flex-direction:column;gap:0;padding:1rem;max-height:500px;overflow-y:auto;">
+            <div class="empty-state" id="polls-empty">
+              <div class="empty-state-icon">🗳️</div>
+              <p class="text-sm">Polls will be generated from transcript</p>
+            </div>
+          </div>
+        </div>
+        <div class="card-footer" style="display:none;" id="manual-poll-footer">
+          <button class="btn btn-primary w-full btn-sm" id="gen-poll-btn" onclick="generatePollNow()">
+            🤖 Generate Poll Now
+          </button>
+        </div>
+      </div>
+
+      <!-- Connection log -->
+      <div class="card" id="log-card">
+        <div class="card-header">
+          <h4>🔌 System Log</h4>
+          <button class="btn btn-ghost btn-sm" onclick="clearLog()">Clear</button>
+        </div>
+        <div class="card-body" style="padding:0;">
+          <div id="sys-log" style="font-family:var(--font-mono);font-size:0.75rem;padding:0.75rem;max-height:200px;overflow-y:auto;background:var(--bg-deep);">
+            <div class="text-muted">System ready. Waiting for connection…</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Manual poll creator -->
+      <div class="card" id="manual-poll-card">
+        <div class="card-header">
+          <h4>✍️ Manual Poll</h4>
+        </div>
+        <div class="card-body">
+          <div class="form-group mb-3">
+            <label for="manual-meeting-id">Meeting ID</label>
+            <input type="text" id="manual-meeting-id" class="input" placeholder="Zoom Meeting ID">
+          </div>
+          <div class="form-group mb-3">
+            <label for="manual-transcript">Transcript / Topic</label>
+            <textarea id="manual-transcript" placeholder="Paste transcript or describe the meeting topic…" style="min-height:80px;"></textarea>
+          </div>
+          <button class="btn btn-primary w-full" id="manual-gen-btn" onclick="manualGeneratePoll()">
+            🤖 Generate &amp; Preview
+          </button>
+          <div id="manual-poll-result" style="display:none;margin-top:1rem;"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Dashboard state ──────────────────────────────────────────────────────────
+let transcriptWords = 0;
+let pollsGenerated = 0;
+let notesCount = 0;
+let segmentsCount = 0;
+let startTime = null;
+let timerInterval = null;
+
+// ── WebSocket events ─────────────────────────────────────────────────────────
+if (typeof Room76Socket !== 'undefined') {
+  Room76Socket.on('transcript', (data) => {
+    appendTranscript(data.text, data.timestamp);
+    appendLog(`📝 Transcript (${data.timestamp}): ${data.text.substring(0,60)}…`);
+    segmentsCount++;
+    transcriptWords += data.text.split(/\s+/).length;
+    updateStats();
+  });
+
+  Room76Socket.on('poll', (data) => {
+    appendPoll(data);
+    pollsGenerated++;
+    updateStats();
+    appendLog(`🗳️ Poll generated: "${data.title}"`);
+  });
+
+  Room76Socket.on('note', (data) => {
+    appendNote(data.text);
+    notesCount++;
+    updateStats();
+  });
+
+  Room76Socket.on('status', (data) => {
+    setStatus(data.message, 'live');
+    appendLog(`ℹ️ ${data.message}`);
+  });
+
+  Room76Socket.on('error', (data) => {
+    appendLog(`❌ Error: ${data.message}`);
+    setStatus('Error — check log', 'error');
+  });
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function setStatus(msg, state = 'idle') {
+  const dot = document.getElementById('dash-status-dot');
+  const txt = document.getElementById('dash-status-text');
+  dot.className = `status-dot ${state}`;
+  txt.textContent = msg;
+}
+
+function appendTranscript(text, ts) {
+  const feed = document.getElementById('transcript-feed');
+  const empty = document.getElementById('transcript-empty');
+  if (empty) empty.remove();
+
+  const seg = document.createElement('div');
+  seg.className = 'transcript-segment';
+  seg.innerHTML = `
+    <span class="transcript-ts">${ts}</span>
+    <span class="transcript-text">${escapeHtml(text)}</span>
+  `;
+  feed.appendChild(seg);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function appendPoll(poll) {
+  const list = document.getElementById('polls-list');
+  const empty = document.getElementById('polls-empty');
+  if (empty) empty.remove();
+
+  const card = document.createElement('div');
+  card.className = 'poll-card mb-3';
+  card.innerHTML = `
+    <div class="poll-card-title">
+      🗳️ Auto-generated ${poll.timestamp || ''}
+      ${poll.posted ? '<span class="badge badge-green" style="margin-left:auto;">Posted ✓</span>' : '<span class="badge badge-amber" style="margin-left:auto;">Pending</span>'}
+    </div>
+    <div class="poll-question">${escapeHtml(poll.question || poll.title)}</div>
+    <div class="poll-options">
+      ${(poll.options || []).map(o => `<div class="poll-option">${escapeHtml(o)}</div>`).join('')}
+    </div>
+    ${!poll.posted ? `<button class="btn btn-primary btn-sm mt-3 w-full" onclick="postPollManually(this, '${escapeHtml(JSON.stringify(poll).replace(/'/g,""))}')">📤 Post to Zoom</button>` : ''}
+  `;
+  list.prepend(card);
+
+  document.getElementById('polls-count-badge').textContent = `${pollsGenerated + 1} polls`;
+}
+
+function appendNote(text) {
+  const list = document.getElementById('notes-list');
+  const empty = document.getElementById('notes-empty');
+  if (empty) empty.remove();
+
+  const note = document.createElement('div');
+  note.style.cssText = 'padding:0.625rem;background:var(--bg-deep);border-radius:var(--radius-sm);border-left:3px solid var(--accent-1);animation:fadeIn 0.3s ease;';
+  note.innerHTML = `<span class="text-sm text-secondary">${escapeHtml(text)}</span>`;
+  list.appendChild(note);
+
+  document.getElementById('notes-count-badge').textContent = `${notesCount + 1} notes`;
+}
+
+function appendLog(msg) {
+  const log = document.getElementById('sys-log');
+  const line = document.createElement('div');
+  const time = new Date().toLocaleTimeString();
+  line.innerHTML = `<span class="text-muted">[${time}]</span> ${msg}`;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+function updateStats() {
+  document.getElementById('stat-segments').textContent = segmentsCount;
+  document.getElementById('stat-polls').textContent = pollsGenerated;
+  document.getElementById('stat-notes').textContent = notesCount;
+  document.getElementById('stat-words').textContent = transcriptWords;
+}
+
+function startTimer() {
+  startTime = Date.now();
+  timerInterval = setInterval(() => {
+    const elapsed = Math.floor((Date.now() - startTime) / 1000);
+    const m = String(Math.floor(elapsed / 60)).padStart(2,'0');
+    const s = String(elapsed % 60).padStart(2,'0');
+    document.getElementById('stat-elapsed').textContent = `${m}:${s}`;
+  }, 1000);
+}
+
+// ── Polling Fallback for Localtunnel ──────────────────────────────────────────
+setInterval(async () => {
+  const isLive = document.getElementById('dash-status-dot').classList.contains('live');
+  if (!isLive) return;
+
+  try {
+    const ts = Date.now();
+    
+    // Poll transcripts
+    const txRes = await fetch(`/api/transcript?t=${ts}`);
+    const txData = await txRes.json();
+    if (txData.segments && txData.segments.length > segmentsCount) {
+      clearTranscript();
+      txData.segments.forEach(seg => appendTranscript(seg.text, seg.timestamp));
+      segmentsCount = txData.segments.length;
+      transcriptWords = (txData.transcript || "").split(/\s+/).length;
+      updateStats();
+    }
+
+    // Poll generated polls
+    const pollsRes = await fetch(`/api/polls?t=${ts}`);
+    const pollsData = await pollsRes.json();
+    if (pollsData.polls && pollsData.polls.length > pollsGenerated) {
+      // Clear and re-render polls list
+      document.getElementById('polls-list').innerHTML = '';
+      pollsData.polls.forEach(p => appendPoll(p));
+      pollsGenerated = pollsData.polls.length;
+      updateStats();
+    }
+
+    // Poll notes
+    const notesRes = await fetch(`/api/notes?t=${ts}`);
+    const notesData = await notesRes.json();
+    if (notesData.notes && notesData.notes.length > notesCount) {
+      document.getElementById('notes-list').innerHTML = '';
+      notesData.notes.forEach(n => appendNote(n));
+      notesCount = notesData.notes.length;
+      updateStats();
+    }
+  } catch (e) {
+    // Ignore network errors silently
+  }
+}, 3000);
+
+// ── Load initial status ───────────────────────────────────────────────────────
+(async function() {
+  try {
+    const res = await fetch('/api/status');
+    const data = await res.json();
+    if (data.is_recording) {
+      setStatus('Recording 🔴', 'live');
+      document.getElementById('stop-session-btn').style.display = 'inline-flex';
+      document.getElementById('manual-poll-footer').style.display = 'block';
+      startTimer();
+      updateSessionInfo(data);
+    }
+    // Load existing polls
+    const pollsRes = await fetch('/api/polls');
+    const pollsData = await pollsRes.json();
+    pollsData.polls.forEach(p => appendPoll(p));
+    pollsGenerated = pollsData.polls.length;
+
+    // Load transcript
+    const txRes = await fetch('/api/transcript');
+    const txData = await txRes.json();
+    txData.segments.forEach(seg => appendTranscript(seg.text, seg.timestamp));
+    segmentsCount = txData.segments.length;
+    transcriptWords = txData.transcript.split(/\s+/).length;
+
+    updateStats();
+  } catch(e) {
+    appendLog('⚠️ Could not load session data');
+  }
+})();
+
+function updateSessionInfo(data) {
+  document.getElementById('session-info').textContent =
+    `Session: ${data.session_id} · ${data.elapsed_seconds}s elapsed`;
+}
+
+async function stopSession() {
+  if (!confirm('Stop the current recording session?')) return;
+  const btn = document.getElementById('stop-session-btn');
+  btn.textContent = 'Stopping…';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/stop', { method: 'POST' });
+    const data = await res.json();
+    if (data.ok) {
+      clearInterval(timerInterval);
+      setStatus('Session complete ✓', 'idle');
+      btn.style.display = 'none';
+      if (data.summary) renderSummary(data.summary);
+    }
+  } catch(e) {
+    alert('Error stopping session');
+    btn.textContent = '⏹️ Stop';
+    btn.disabled = false;
+  }
+}
+
+function renderSummary(summary) {
+  const section = document.getElementById('summary-section');
+  section.style.display = 'block';
+  document.getElementById('summary-content').textContent = summary.summary || '';
+
+  const kp = document.getElementById('key-points-list');
+  kp.innerHTML = (summary.key_points || []).map(p =>
+    `<li style="display:flex;gap:0.5rem;align-items:flex-start;"><span style="color:var(--accent-hot);">•</span><span class="text-sm text-secondary">${escapeHtml(p)}</span></li>`
+  ).join('');
+
+  const ai = document.getElementById('action-items-list');
+  ai.innerHTML = (summary.action_items || []).map(a =>
+    `<li style="display:flex;gap:0.5rem;align-items:flex-start;"><span>☐</span><span class="text-sm text-secondary">${escapeHtml(a.description)}</span></li>`
+  ).join('');
+}
+
+async function generatePollNow() {
+  const tx = document.getElementById('transcript-feed').textContent;
+  if (!tx.trim()) { alert('No transcript yet'); return; }
+  const btn = document.getElementById('gen-poll-btn');
+  btn.innerHTML = '<div class="spinner"></div> Generating…';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/generate-poll', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ transcript: tx })
+    });
+    const data = await res.json();
+    if (data.title) {
+      appendPoll({ ...data, timestamp: new Date().toLocaleTimeString(), posted: false });
+    } else {
+      alert('Could not generate poll: ' + (data.error || 'Unknown error'));
+    }
+  } catch(e) {
+    alert('Error: ' + e.message);
+  }
+  btn.innerHTML = '🤖 Generate Poll Now';
+  btn.disabled = false;
+}
+
+async function manualGeneratePoll() {
+  const transcript = document.getElementById('manual-transcript').value;
+  if (!transcript.trim()) { alert('Enter a transcript or topic first'); return; }
+  const btn = document.getElementById('manual-gen-btn');
+  btn.innerHTML = '<div class="spinner"></div> Generating…';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/generate-poll', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ transcript })
+    });
+    const data = await res.json();
+    const resultEl = document.getElementById('manual-poll-result');
+    if (data.title) {
+      resultEl.style.display = 'block';
+      resultEl.innerHTML = `
+        <div class="poll-card">
+          <div class="poll-card-title">🗳️ Generated Poll</div>
+          <div class="poll-question">${escapeHtml(data.question)}</div>
+          <div class="poll-options">
+            ${(data.options || []).map(o => `<div class="poll-option">${escapeHtml(o)}</div>`).join('')}
+          </div>
+          <button class="btn btn-primary btn-sm mt-3 w-full" onclick="postManualPoll(${JSON.stringify(data).replace(/"/g,'&quot;')})">
+            📤 Post to Zoom
+          </button>
+        </div>`;
+    } else {
+      alert('Error: ' + (data.error || 'Poll generation failed'));
+    }
+  } catch(e) {
+    alert('Error: ' + e.message);
+  }
+  btn.innerHTML = '🤖 Generate &amp; Preview';
+  btn.disabled = false;
+}
+
+async function postPollManually(btn, pollJson) {
+  const meetingId = document.getElementById('manual-meeting-id').value;
+  btn.disabled = true;
+  btn.textContent = 'Posting…';
+  try {
+    const poll = JSON.parse(pollJson);
+    const res = await fetch('/api/post-poll', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ ...poll, meeting_id: meetingId })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      btn.textContent = '✅ Posted!';
+      btn.classList.replace('btn-primary', 'btn-success');
+    } else {
+      btn.textContent = '❌ Failed';
+      alert('Error: ' + (data.error || 'Unknown'));
+    }
+  } catch(e) {
+    btn.textContent = '❌ Error';
+    alert(e.message);
+  }
+}
+
+async function postManualPoll(data) {
+  const meetingId = document.getElementById('manual-meeting-id').value;
+  const res = await fetch('/api/post-poll', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ ...data, meeting_id: meetingId })
+  });
+  const result = await res.json();
+  alert(result.ok ? '✅ Poll posted to Zoom!' : '❌ Error: ' + result.error);
+}
+
+function clearTranscript() {
+  document.getElementById('transcript-feed').innerHTML = '';
+  transcriptWords = 0;
+  segmentsCount = 0;
+  updateStats();
+}
+
+function clearLog() {
+  document.getElementById('sys-log').innerHTML = '';
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Recorder{% endblock %}
+
+{% block content %}
+<div class="page container-lg">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h2>🎙️ Audio Recorder</h2>
+      <p class="text-sm text-muted mt-1">Select device, visualize audio, and control recording</p>
+    </div>
+    <div class="flex gap-2" id="recorder-status-bar">
+      <span class="status-dot idle" id="rec-status-dot"></span>
+      <span class="text-sm text-muted" id="rec-status-text">Idle</span>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 320px;gap:1.25rem;align-items:start;">
+
+    <!-- Main column -->
+    <div style="display:flex;flex-direction:column;gap:1.25rem;">
+
+      <!-- Waveform card -->
+      <div class="card" id="waveform-card">
+        <div class="card-header">
+          <h4>📈 Live Waveform</h4>
+          <div class="flex gap-2 items-center">
+            <span id="rec-timer" class="font-mono text-sm text-muted">00:00</span>
+            <span class="badge badge-purple" id="rec-sample-rate">16 kHz</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="waveform-container" id="waveform-container">
+            <canvas id="waveform-canvas" class="waveform-canvas"></canvas>
+            <div class="waveform-idle-label" id="waveform-idle">
+              Select a device and start recording to see waveform
+            </div>
+          </div>
+          <!-- Level meter -->
+          <div style="margin-top:0.75rem;">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs text-muted">Input Level</span>
+              <span class="text-xs font-mono text-muted" id="level-db">— dB</span>
+            </div>
+            <div class="progress">
+              <div class="progress-bar" id="level-bar" style="width:0%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transcript card -->
+      <div class="card" id="transcript-card">
+        <div class="card-header">
+          <h4>📝 Live Transcript</h4>
+          <div class="flex gap-2">
+            <button class="btn btn-ghost btn-sm" id="clear-transcript-btn" onclick="clearTranscript()">Clear</button>
+            <a href="/api/export/transcript" class="btn btn-ghost btn-sm" id="export-transcript-btn">Export</a>
+          </div>
+        </div>
+        <div class="card-body" style="padding:0;">
+          <div class="transcript-feed" id="transcript-feed">
+            <div class="empty-state" id="transcript-empty">
+              <div class="empty-state-icon">💬</div>
+              <p>Transcript will appear here as you record</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Sidebar -->
+    <div style="display:flex;flex-direction:column;gap:1.25rem;">
+
+      <!-- Device selector -->
+      <div class="card" id="device-selector-card">
+        <div class="card-header">
+          <h4>🎛️ Audio Device</h4>
+          <button class="btn btn-ghost btn-sm" id="refresh-btn" onclick="refreshDevices()">↻</button>
+        </div>
+        <div class="card-body">
+          <div class="form-group mb-3">
+            <label for="rec-device-select">Input Device</label>
+            <select id="rec-device-select">
+              <option value="">System Default</option>
+              {% for device in devices %}
+              <option value="{{ device.index }}">{{ device.name[:40] }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group mb-3">
+            <label for="rec-source">Audio Source</label>
+            <select id="rec-source">
+              <option value="all">All participants</option>
+              <option value="host">Host only</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="rec-meeting-id">Meeting ID (for polls)</label>
+            <input type="text" id="rec-meeting-id" class="input" placeholder="123 456 7890">
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="card" id="controls-card">
+        <div class="card-body" style="text-align:center;padding:1.5rem;">
+          <button class="record-btn" id="rec-btn" onclick="toggleRecording()" aria-label="Start/Stop Recording">
+            <svg viewBox="0 0 24 24" id="rec-icon"><circle cx="12" cy="12" r="8"/></svg>
+          </button>
+          <p class="text-sm text-muted mt-3" id="rec-btn-label">Click to start recording</p>
+
+          <div class="flex gap-2 mt-4 justify-center" id="secondary-controls" style="display:none!important;">
+            <button class="btn btn-secondary btn-sm" id="pause-btn" onclick="togglePause()">
+              ⏸️ Pause
+            </button>
+            <button class="btn btn-ghost btn-sm" id="stop-btn" onclick="stopRecording()">
+              ⏹️ Stop
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="card" id="recorder-stats-card">
+        <div class="card-header"><h4>📊 Session Stats</h4></div>
+        <div class="card-body">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+            <div class="stat-card" style="padding:0.75rem;">
+              <div class="stat-value text-sm" id="stat-segments">0</div>
+              <div class="stat-label">Segments</div>
+            </div>
+            <div class="stat-card" style="padding:0.75rem;">
+              <div class="stat-value text-sm" id="stat-polls">0</div>
+              <div class="stat-label">Polls</div>
+            </div>
+            <div class="stat-card" style="padding:0.75rem;">
+              <div class="stat-value text-sm" id="stat-words">0</div>
+              <div class="stat-label">Words</div>
+            </div>
+            <div class="stat-card" style="padding:0.75rem;">
+              <div class="stat-value text-sm" id="stat-duration">0s</div>
+              <div class="stat-label">Duration</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Latest poll -->
+      <div id="latest-poll-container"></div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/recorder.js') }}?v=1.4"></script>
+{% endblock %}

@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+{% block title %}Setup{% endblock %}
+
+{% block content %}
+<div class="setup-wizard page">
+  <div class="wizard-steps" id="wizard-steps" role="list">
+    <div class="wizard-step active" id="wizard-step-1" role="listitem">
+      <div class="wizard-step-num">1</div>
+      <span class="text-sm font-bold">Audio Device</span>
+      <div class="wizard-step-line"></div>
+    </div>
+    <div class="wizard-step" id="wizard-step-2" role="listitem">
+      <div class="wizard-step-num">2</div>
+      <span class="text-sm font-bold">Meeting Info</span>
+      <div class="wizard-step-line"></div>
+    </div>
+    <div class="wizard-step" id="wizard-step-3" role="listitem">
+      <div class="wizard-step-num">3</div>
+      <span class="text-sm font-bold">Launch</span>
+    </div>
+  </div>
+
+  <!-- Zoom connection badge -->
+  {% if user %}
+  <div class="card mb-6" id="zoom-connection-card">
+    <div class="card-body" style="display:flex;align-items:center;gap:1rem;">
+      <div style="width:48px;height:48px;border-radius:50%;background:var(--accent-1);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.25rem;flex-shrink:0;">
+        {{ user.display_name[0].upper() }}
+      </div>
+      <div>
+        <div style="font-weight:600;">{{ user.display_name }}</div>
+        <div class="text-sm text-muted">{{ user.email }}</div>
+      </div>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:0.5rem;">
+        <span class="status-dot live"></span>
+        <span class="text-sm text-green">Connected to Zoom</span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Step 1: Audio Device -->
+  <div id="step-1" class="card mb-6">
+    <div class="card-header">
+      <h3>🎧 Select Audio Input Device</h3>
+      <button class="btn btn-ghost btn-sm" id="refresh-devices-btn" onclick="refreshDevices()">↻ Refresh</button>
+    </div>
+    <div class="card-body">
+      <p class="text-sm text-muted mb-4">
+        For best results, use a virtual audio device to capture system audio (BlackHole on macOS, VB-Cable on Windows).
+        Zoom's audio output should be set to this device.
+      </p>
+
+      <div class="form-group mb-4">
+        <label for="device-select">Audio Input Device</label>
+        <select id="device-select" name="device_index">
+          <option value="">-- System Default --</option>
+          {% for device in devices %}
+          <option value="{{ device.index }}" data-name="{{ device.name }}">
+            {{ device.name }} ({{ device.channels }} ch, {{ device.sample_rate|int }} Hz)
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div id="device-info" class="card" style="display:none;background:var(--bg-deep);">
+        <div class="card-body" style="padding:1rem;">
+          <div class="section-label">Device Details</div>
+          <div id="device-details" class="font-mono text-sm text-secondary"></div>
+        </div>
+      </div>
+
+      <div class="card mt-4" style="background:var(--bg-deep);">
+        <div class="card-body" style="padding:1rem;">
+          <div class="section-label">💡 Virtual Audio Setup</div>
+          <ul style="list-style:none;display:flex;flex-direction:column;gap:0.5rem;">
+            <li class="text-sm text-secondary">🍎 <strong>macOS:</strong> Install <a href="https://existential.audio/blackhole/" target="_blank">BlackHole</a> and set as Zoom's audio output</li>
+            <li class="text-sm text-secondary">🪟 <strong>Windows:</strong> Install <a href="https://vb-audio.com/Cable/" target="_blank">VB-Audio Virtual Cable</a></li>
+            <li class="text-sm text-secondary">🐧 <strong>Linux:</strong> Use PulseAudio with <code>module-loopback</code></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Meeting Info -->
+  <div id="step-2" class="card mb-6">
+    <div class="card-header">
+      <h3>📋 Meeting Configuration</h3>
+    </div>
+    <div class="card-body">
+      <div class="form-group mb-4">
+        <label for="meeting-id-input">Zoom Meeting ID</label>
+        <input
+          type="text"
+          id="meeting-id-input"
+          class="input"
+          placeholder="e.g. 123 456 7890"
+          autocomplete="off"
+        >
+        <span class="text-xs text-muted mt-1" style="display:block;">Find this in your Zoom meeting invite or the meeting URL.</span>
+      </div>
+
+      <div class="form-group mb-4">
+        <label for="segment-duration">Poll Generation Interval</label>
+        <select id="segment-duration">
+          <option value="5" selected>Live (Every 5 seconds)</option>
+          <option value="10">Every 10 seconds</option>
+          <option value="15">Every 15 seconds</option>
+          <option value="30">Every 30 seconds</option>
+          <option value="60">Every 60 seconds</option>
+          <option value="120">Every 2 minutes</option>
+        </select>
+        <span class="text-xs text-muted mt-1" style="display:block;">How often to process audio and generate polls.</span>
+      </div>
+
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:0.75rem;cursor:pointer;user-select:none;">
+          <input type="checkbox" id="auto-post-toggle" style="width:auto;" checked>
+          <span class="text-sm">Automatically post polls to Zoom meeting</span>
+        </label>
+        <span class="text-xs text-muted mt-1" style="display:block;margin-left:1.625rem;">
+          When disabled, polls appear in the dashboard for manual review before posting.
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: Launch -->
+  <div id="step-3" class="card mb-6">
+    <div class="card-header">
+      <h3>🚀 Ready to Launch</h3>
+    </div>
+    <div class="card-body">
+      <div id="launch-summary" class="card mb-4" style="background:var(--bg-deep);">
+        <div class="card-body" style="padding:1rem;">
+          <div class="section-label">Configuration Summary</div>
+          <div style="display:flex;flex-direction:column;gap:0.5rem;">
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-muted">Audio Device</span>
+              <span id="summary-device" class="font-mono">System Default</span>
+            </div>
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-muted">Meeting ID</span>
+              <span id="summary-meeting" class="font-mono">—</span>
+            </div>
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-muted">Poll Interval</span>
+              <span id="summary-interval" class="font-mono">30s</span>
+            </div>
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-muted">Auto-post Polls</span>
+              <span id="summary-autopost" class="font-mono">Yes</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-lg w-full" id="start-recording-btn" onclick="startSession()">
+          🎙️ Start Recording Session
+        </button>
+        <a href="{{ url_for('recorder') }}" class="btn btn-secondary" id="go-recorder-btn">
+          Go to Full Recorder
+        </a>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // ── Device selection ──────────────────────────────────────────────────────
+  const deviceSelect  = document.getElementById('device-select');
+  const deviceInfo    = document.getElementById('device-info');
+  const deviceDetails = document.getElementById('device-details');
+  const summaryDevice = document.getElementById('summary-device');
+
+  deviceSelect.addEventListener('change', function() {
+    const opt = this.options[this.selectedIndex];
+    if (opt.value) {
+      deviceInfo.style.display = 'block';
+      deviceDetails.textContent = `Index: ${opt.value}  |  ${opt.dataset.name}`;
+      summaryDevice.textContent = opt.dataset.name;
+    } else {
+      deviceInfo.style.display = 'none';
+      summaryDevice.textContent = 'System Default';
+    }
+  });
+
+  // ── Summary live-update ───────────────────────────────────────────────────
+  document.getElementById('meeting-id-input').addEventListener('input', function() {
+    document.getElementById('summary-meeting').textContent = this.value || '—';
+  });
+
+  document.getElementById('segment-duration').addEventListener('change', function() {
+    const labels = {'5':'Live (5s)','10':'10s','15':'15s','30':'30s','60':'60s','120':'2 min'};
+    document.getElementById('summary-interval').textContent = labels[this.value] || this.value + 's';
+  });
+
+  document.getElementById('auto-post-toggle').addEventListener('change', function() {
+    document.getElementById('summary-autopost').textContent = this.checked ? 'Yes' : 'No';
+  });
+
+  // ── Refresh devices ───────────────────────────────────────────────────────
+  async function refreshDevices() {
+    const btn = document.getElementById('refresh-devices-btn');
+    btn.textContent = 'Loading…';
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/devices');
+      const data = await res.json();
+      const sel = document.getElementById('device-select');
+      // Keep default option
+      sel.innerHTML = '<option value="">-- System Default --</option>';
+      data.devices.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.index;
+        opt.dataset.name = d.name;
+        opt.textContent = `${d.name} (${d.channels} ch, ${Math.round(d.sample_rate)} Hz)`;
+        sel.appendChild(opt);
+      });
+    } catch(e) {
+      console.error(e);
+    }
+    btn.textContent = '↻ Refresh';
+    btn.disabled = false;
+  }
+
+  // ── Start session ─────────────────────────────────────────────────────────
+  async function startSession() {
+    const btn = document.getElementById('start-recording-btn');
+    btn.innerHTML = '<div class="spinner"></div> Starting…';
+    btn.disabled = true;
+
+    const deviceIndex  = document.getElementById('device-select').value;
+    const meetingId    = document.getElementById('meeting-id-input').value.replace(/\s/g, '');
+    const segDuration  = parseInt(document.getElementById('segment-duration').value);
+    const autoPost     = document.getElementById('auto-post-toggle').checked;
+
+    try {
+      const res = await fetch('/api/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          device_index: deviceIndex ? parseInt(deviceIndex) : null,
+          meeting_id:   meetingId,
+          auto_post_polls: autoPost,
+          segment_duration: segDuration,
+        })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        window.location.href = '/started';
+      } else {
+        alert('Error: ' + (data.error || 'Failed to start'));
+        btn.innerHTML = '🎙️ Start Recording Session';
+        btn.disabled = false;
+      }
+    } catch(e) {
+      alert('Network error: ' + e.message);
+      btn.innerHTML = '🎙️ Start Recording Session';
+      btn.disabled = false;
+    }
+  }
+</script>
+{% endblock %}

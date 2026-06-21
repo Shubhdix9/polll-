@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Room 76 — AI-powered Zoom meeting poll automator with live transcription and smart engagement tools">
+  <meta name="theme-color" content="#7c3aed">
+  <title>{% block title %}Room 76{% endblock %} — AI Zoom Poll Automator</title>
+
+  <!-- Design system -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+
+  <!-- Favicon inline SVG -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%237c3aed'/><text x='50%25' y='55%25' text-anchor='middle' dominant-baseline='middle' font-size='18' fill='white'>76</text></svg>">
+
+  {% block head %}{% endblock %}
+</head>
+<body>
+
+  <!-- Navigation -->
+  <nav class="nav" role="navigation" aria-label="Main navigation">
+    <div class="nav-inner">
+      <a href="/" class="nav-brand" id="nav-brand">
+        <div class="logo-icon" aria-hidden="true">76</div>
+        Room 76
+      </a>
+
+      <ul class="nav-links" role="list">
+        <li><a href="{{ url_for('index') }}"    id="nav-home"     {% if request.endpoint == 'index' %}class="active"{% endif %}>🏠 Home</a></li>
+        <li><a href="{{ url_for('setup') }}"    id="nav-setup"    {% if request.endpoint == 'setup' %}class="active"{% endif %}>⚙️ Setup</a></li>
+        <li><a href="{{ url_for('recorder') }}" id="nav-recorder" {% if request.endpoint == 'recorder' %}class="active"{% endif %}>🎙️ Recorder</a></li>
+        <li><a href="{{ url_for('started') }}"  id="nav-dashboard"{% if request.endpoint == 'started' %}class="active"{% endif %}>📊 Dashboard</a></li>
+        <li><a href="{{ url_for('config_page') }}" id="nav-config"{% if request.endpoint == 'config_page' %}class="active"{% endif %}>🔧 Config</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        {% if session.get('zoom_user') %}
+          <span class="badge badge-green" id="nav-user-badge">
+            <span class="status-dot live"></span>
+            {{ session['zoom_user']['display_name'][:20] }}
+          </span>
+          <a href="{{ url_for('logout') }}" class="btn btn-ghost btn-sm" id="nav-logout-btn">Sign out</a>
+        {% else %}
+          <a href="{{ url_for('authorize') }}" class="btn btn-primary btn-sm" id="nav-connect-btn">Connect Zoom</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <!-- Flash messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-container" role="alert" aria-live="polite">
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}" id="flash-{{ loop.index }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- Main content -->
+  <main role="main">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- WebSocket client -->
+  <script src="{{ url_for('static', filename='js/socket.js') }}?v=1.3"></script>
+  {% block scripts %}{% endblock %}
+
+  <script>
+    // Auto-dismiss flash messages
+    document.querySelectorAll('.flash').forEach(el => {
+      setTimeout(() => {
+        el.style.transition = 'opacity 0.5s';
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 500);
+      }, 4000);
+    });
+  </script>
+</body>
+</html>

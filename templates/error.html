@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Error{% endblock %}
+
+{% block content %}
+<div class="hero">
+  <div style="max-width:520px;text-align:center;">
+    <div style="font-size:4rem;margin-bottom:1rem;">⚠️</div>
+    <h2 class="mb-4" style="color:var(--accent-red);">Something went wrong</h2>
+    <div class="card mb-6" id="error-card">
+      <div class="card-body">
+        <p class="font-mono text-sm" id="error-message" style="color:var(--accent-amber);word-break:break-all;">
+          {{ error }}
+        </p>
+      </div>
+    </div>
+    <div class="flex gap-3 justify-center flex-wrap">
+      <a href="{{ url_for('index') }}" class="btn btn-primary" id="error-home-btn">🏠 Go Home</a>
+      <a href="{{ url_for('config_page') }}" class="btn btn-secondary" id="error-config-btn">🔧 Check Config</a>
+      <button onclick="history.back()" class="btn btn-ghost" id="error-back-btn">← Back</button>
+    </div>
+
+    {% if 'credentials' in error|lower or 'client_id' in error|lower or 'missing' in error|lower %}
+    <div class="card mt-6" id="error-help-card">
+      <div class="card-body" style="text-align:left;">
+        <div class="section-label">Quick Fix</div>
+        <p class="text-sm text-secondary mb-3">Add your Zoom API credentials to the <code>.env</code> file or use the Config page:</p>
+        <pre style="font-size:0.8rem;"><span style="color:var(--text-muted)"># .env</span>
+<span style="color:var(--accent-green)">CLIENT_ID</span>=your_client_id_here
+<span style="color:var(--accent-green)">CLIENT_SECRET</span>=your_client_secret_here
+<span style="color:var(--accent-green)">REDIRECT_URI</span>=http://localhost:8000/oauth/callback</pre>
+        <a href="{{ url_for('config_page') }}" class="btn btn-primary btn-sm mt-3" id="error-fix-btn">🔧 Open Config</a>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

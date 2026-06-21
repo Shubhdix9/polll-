@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Configuration{% endblock %}
+
+{% block content %}
+<div class="page container-sm">
+  <h2 class="mb-2">🔧 Configuration</h2>
+  <p class="text-sm text-muted mb-6">Update your Room 76 settings. Changes are saved to your <code>.env</code> file.</p>
+
+  <div class="card mb-6" id="zoom-config-card">
+    <div class="card-header">
+      <h4>🔗 Zoom API Credentials</h4>
+      <a href="https://marketplace.zoom.us/" target="_blank" class="btn btn-ghost btn-sm">Zoom Developer Console ↗</a>
+    </div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:1rem;">
+      <div class="form-group">
+        <label for="cfg-client-id">Client ID</label>
+        <input type="text" id="cfg-client-id" class="input" value="{{ config.CLIENT_ID }}" placeholder="Your Zoom App Client ID" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="cfg-client-secret">Client Secret</label>
+        <input type="password" id="cfg-client-secret" class="input" placeholder="Enter to update Client Secret" autocomplete="new-password">
+        {% if config.CLIENT_SECRET %}
+          <span class="text-xs text-green mt-1" style="display:block;">✓ Client Secret is configured</span>
+        {% else %}
+          <span class="text-xs text-red mt-1" style="display:block;">⚠ Client Secret not set</span>
+        {% endif %}
+      </div>
+      <div class="form-group">
+        <label for="cfg-redirect-uri">Redirect URI</label>
+        <input type="text" id="cfg-redirect-uri" class="input" value="{{ config.REDIRECT_URI }}" autocomplete="off">
+        <span class="text-xs text-muted mt-1" style="display:block;">Must match exactly in your Zoom App settings</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-6" id="ai-config-card">
+    <div class="card-header">
+      <h4>🤖 AI / LLaMA Configuration</h4>
+      <a href="https://ollama.ai/" target="_blank" class="btn btn-ghost btn-sm">Ollama ↗</a>
+    </div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:1rem;">
+      <div class="form-group">
+        <label for="cfg-llama-host">Ollama Host</label>
+        <input type="text" id="cfg-llama-host" class="input" value="{{ config.LLAMA_HOST }}" placeholder="http://localhost:11434/v1">
+      </div>
+      <div class="card" style="background:var(--bg-deep);">
+        <div class="card-body" style="padding:1rem;">
+          <div class="section-label">Ollama Setup</div>
+          <ol style="list-style:none;display:flex;flex-direction:column;gap:0.5rem;padding:0;">
+            <li class="text-sm text-secondary">1. Install <a href="https://ollama.ai/" target="_blank">Ollama</a></li>
+            <li class="text-sm text-secondary">2. Run: <code class="font-mono" style="background:var(--bg-card);padding:0.1rem 0.4rem;border-radius:4px;">ollama pull llama3.2</code></li>
+            <li class="text-sm text-secondary">3. Start: <code class="font-mono" style="background:var(--bg-card);padding:0.1rem 0.4rem;border-radius:4px;">ollama serve</code></li>
+          </ol>
+          <button class="btn btn-secondary btn-sm mt-3" id="test-ollama-btn" onclick="testOllama()">🔍 Test Connection</button>
+          <span id="ollama-test-result" class="text-sm ml-3"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex gap-3">
+    <button class="btn btn-primary" id="save-config-btn" onclick="saveConfig()">💾 Save Configuration</button>
+    <a href="{{ url_for('authorize') }}" class="btn btn-secondary" id="reconnect-zoom-btn">🔗 Reconnect Zoom</a>
+    <a href="{{ url_for('index') }}" class="btn btn-ghost" id="back-home-btn">← Back</a>
+  </div>
+
+  <div id="save-result" class="mt-4"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function saveConfig() {
+  const btn = document.getElementById('save-config-btn');
+  btn.innerHTML = '<div class="spinner"></div> Saving…';
+  btn.disabled = true;
+
+  const payload = {
+    CLIENT_ID:    document.getElementById('cfg-client-id').value,
+    REDIRECT_URI: document.getElementById('cfg-redirect-uri').value,
+    LLAMA_HOST:   document.getElementById('cfg-llama-host').value,
+  };
+
+  const secret = document.getElementById('cfg-client-secret').value;
+  if (secret) payload.CLIENT_SECRET = secret;
+
+  try {
+    const res = await fetch('/api/config/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    const result = document.getElementById('save-result');
+    if (data.ok) {
+      result.innerHTML = '<div class="flash flash-success">✅ Configuration saved successfully!</div>';
+    } else {
+      result.innerHTML = '<div class="flash flash-error">❌ Failed to save configuration</div>';
+    }
+    setTimeout(() => result.innerHTML = '', 3000);
+  } catch(e) {
+    document.getElementById('save-result').innerHTML = `<div class="flash flash-error">❌ Error: ${e.message}</div>`;
+  }
+
+  btn.innerHTML = '💾 Save Configuration';
+  btn.disabled = false;
+}
+
+async function testOllama() {
+  const btn = document.getElementById('test-ollama-btn');
+  const result = document.getElementById('ollama-test-result');
+  btn.innerHTML = '<div class="spinner"></div>';
+  btn.disabled = true;
+  result.textContent = 'Testing…';
+
+  const host = document.getElementById('cfg-llama-host').value;
+  try {
+    // Proxy request through Flask to avoid browser CORS issues
+    const res = await fetch('/api/test_ollama', { signal: AbortSignal.timeout(5000) });
+    if (res.ok) {
+      const data = await res.json();
+      const models = (data.models || []).map(m => m.name).join(', ');
+      result.innerHTML = `<span class="text-green">✓ Connected! Models: ${models || 'none'}</span>`;
+    } else {
+      result.innerHTML = `<span class="text-amber">⚠ Error: HTTP ${res.status}</span>`;
+    }
+  } catch(e) {
+    result.innerHTML = `<span class="text-red">✗ Cannot reach Ollama — is it running?</span>`;
+  }
+
+  btn.innerHTML = '🔍 Test Connection';
+  btn.disabled = false;
+}
+</script>
+{% endblock %}
