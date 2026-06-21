@@ -209,11 +209,12 @@ class MeetingRecorder:
             if self.is_paused:
                 continue
 
-            audio_chunk = self._audio_capture.flush_chunks()
+            audio_chunk = self._audio_capture.flush_chunks(keep_seconds=1.0)
             if audio_chunk.size < self.SAMPLERATE * 2:  # skip very short chunks
                 continue
 
-            self._process_audio_chunk(audio_chunk)
+            # Run processing in a background thread so it doesn't delay the next chunk
+            threading.Thread(target=self._process_audio_chunk, args=(audio_chunk,), daemon=True).start()
 
     def _process_audio_chunk(self, audio: np.ndarray):
         """Transcribe a chunk and trigger downstream processing."""
@@ -225,7 +226,14 @@ class MeetingRecorder:
 
         try:
             sf.write(tmp_path, audio, self.SAMPLERATE, subtype="PCM_16")
-            result = self._transcriber.transcribe_file(tmp_path)
+            
+            # Use the last 200 characters of the previous transcript as a prompt for accuracy
+            prev_context = ""
+            with self._transcript_lock:
+                if self.full_transcript:
+                    prev_context = " ".join([t["text"] for t in self.full_transcript[-3:]])
+            
+            result = self._transcriber.transcribe_file(tmp_path, prompt=prev_context)
             text = result.get("text", "").strip()
 
             if text:
@@ -271,6 +279,10 @@ class MeetingRecorder:
 
     def _try_generate_poll(self, transcript: str):
         """Attempt to generate and post a poll from the current transcript."""
+        if getattr(self, "_is_polling", False):
+            return
+            
+        self._is_polling = True
         try:
             title, question, options = generate_poll_from_transcript(transcript)
             if title and question and options:
@@ -306,6 +318,8 @@ class MeetingRecorder:
 
         except Exception as e:
             logger.error(f"Poll generation error: {e}", exc_info=True)
+        finally:
+            self._is_polling = False
 
     def _full_transcript_text(self) -> str:
         with self._transcript_lock:

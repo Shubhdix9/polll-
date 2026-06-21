@@ -32,7 +32,7 @@ class WhisperTranscriber:
 
     # ── Public API ─────────────────────────────────────────────────────────────
 
-    def transcribe_file(self, audio_path: str, language: Optional[str] = None) -> Dict[str, Any]:
+    def transcribe_file(self, audio_path: str, language: Optional[str] = None, prompt: Optional[str] = None) -> Dict[str, Any]:
         """
         Transcribe an audio file. whisper.cpp expects 16kHz WAV.
         Returns dict: {text, segments, language, duration}
@@ -62,6 +62,11 @@ class WhisperTranscriber:
             
             if language:
                 cmd.extend(["-l", language])
+            
+            if prompt:
+                # Truncate prompt to last 200 chars to avoid token limits
+                cmd.extend(["--prompt", prompt[-200:]])
+                cmd.append("--carry-initial-prompt")
                 
             subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             

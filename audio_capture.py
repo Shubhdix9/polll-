@@ -228,11 +228,23 @@ class AudioCapture:
                 return np.array([], dtype=np.int16)
             return np.concatenate(self._audio_chunks, axis=0)
 
-    def flush_chunks(self) -> np.ndarray:
+    def flush_chunks(self, keep_seconds: float = 0.0) -> np.ndarray:
         """Return and clear current chunks (for streaming segmentation)."""
         with self._lock:
             chunks = list(self._audio_chunks)
-            self._audio_chunks = []
+            if keep_seconds > 0:
+                keep_samples = int(keep_seconds * self.samplerate)
+                keep_list = []
+                samples_kept = 0
+                for chunk in reversed(chunks):
+                    keep_list.insert(0, chunk)
+                    samples_kept += len(chunk)
+                    if samples_kept >= keep_samples:
+                        break
+                self._audio_chunks = keep_list
+            else:
+                self._audio_chunks = []
+                
         if not chunks:
             return np.array([], dtype=np.int16)
         return np.concatenate(chunks, axis=0)

@@ -359,7 +359,7 @@ def api_start():
     token = session.get("access_token", "")
 
     try:
-        seg_duration = int(data.get("segment_duration", 30))
+        seg_duration = int(data.get("segment_duration", 5))
         meeting_recorder = MeetingRecorder(
             device_index=device_index,
             zoom_token=token,
